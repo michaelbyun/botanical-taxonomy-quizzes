@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Botanical Taxonomy Quiz</title>
+<script>
+  // Theme: "auto" follows the system; set before first paint to avoid a flash.
+  (() => {
+    // An explicit choice is applied here; "auto" leaves data-theme to whoever hosts
+    // the page (the Claude app sets it) or, failing that, the system setting.
+    let pref = "auto";
+    try { pref = localStorage.getItem("theme") || "auto"; } catch {}
+    if (pref !== "auto") document.documentElement.dataset.theme = pref;
+  })();
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f4ee; --panel: #fff; --ink: #222; --muted: #777;
+    --grade: #8a6d3b; --green: #2e7d32; --red: #c62828; --accent: #3d6b4a; --border: #ddd;
+    --accent-fg: #3d6b4a;          /* accent used as text/lines rather than fill */
+    --btn: #fff; --rule: #eee; --empty: #fafafa; --wrong-bg: #fdecea; --missed-bg: #fff6e0;
+    --clade-major: #d8d4c8; --clade-minor: #e6e2d6; --clade-order: #e0dcd0;
+    --tint-minor: rgba(61, 107, 74, 0.025); --tint-order: rgba(61, 107, 74, 0.045);
+    --tree-line: #aaa; --leaf-empty: #bbb; --thumb-bg: #eee; --shadow: rgba(0,0,0,0.15);
+    --order-tint-l: 0.955; --order-tint-c: 0.025;   /* pale per-order box backgrounds */
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1a1b19; --panel: #242622; --ink: #e4e2db; --muted: #9b998f;
+    --grade: #c9a86a; --green: #7cc47f; --red: #f07a72; --accent: #3d6b4a; --border: #3b3d38;
+    --accent-fg: #84bb93;
+    --btn: #2d2f2b; --rule: #30322e; --empty: #2a2c28; --wrong-bg: #482624; --missed-bg: #36311f;
+    --clade-major: #43453f; --clade-minor: #3a3c36; --clade-order: #3d3f39;
+    --tint-minor: rgba(132, 187, 147, 0.025); --tint-order: rgba(132, 187, 147, 0.04);
+    --tree-line: #6a6c66; --leaf-empty: #5a5c56; --thumb-bg: #33352f; --shadow: rgba(0,0,0,0.5);
+    --order-tint-l: 0.29; --order-tint-c: 0.03;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #1a1b19; --panel: #242622; --ink: #e4e2db; --muted: #9b998f;
+    --grade: #c9a86a; --green: #7cc47f; --red: #f07a72; --accent: #3d6b4a; --border: #3b3d38;
+    --accent-fg: #84bb93;
+    --btn: #2d2f2b; --rule: #30322e; --empty: #2a2c28; --wrong-bg: #482624; --missed-bg: #36311f;
+    --clade-major: #43453f; --clade-minor: #3a3c36; --clade-order: #3d3f39;
+    --tint-minor: rgba(132, 187, 147, 0.025); --tint-order: rgba(132, 187, 147, 0.04);
+    --tree-line: #6a6c66; --leaf-empty: #5a5c56; --thumb-bg: #33352f; --shadow: rgba(0,0,0,0.5);
+    --order-tint-l: 0.29; --order-tint-c: 0.03;
+  }
+  }
+  input, select { background: var(--panel); color: var(--ink); border-color: var(--border); }
+  * { box-sizing: border-box; }
+  html, body { overflow-x: clip; }
+  body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  .blurb { color: var(--muted); margin: 0 0 16px; max-width: 760px; line-height: 1.4; }
+  select { font-size: 1rem; padding: 4px; margin-bottom: 12px; }
+
+  .bar { display: flex; gap: 16px; align-items: center; background: var(--panel); border: 1px solid var(--border);
+         border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
+  .stat { font-size: 1.1rem; }
+  .stat b { font-variant-numeric: tabular-nums; }
+  .bar .spacer { flex: 1; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--border); background: var(--btn); color: var(--ink); padding: 6px 14px; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: default; }
+
+  .prompt { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 24px; text-align: center; margin-bottom: 16px; min-height: 190px; }
+  .prompt .common { font-size: 2rem; font-weight: 600; }
+  .prompt .binomial { font-style: italic; color: var(--muted); font-size: 1.2rem; margin-top: 4px; }
+  .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 18px; }
+  .choices button { font-size: 1.1rem; padding: 10px 22px; min-width: 130px; }
+  .choices kbd { font-size: 0.75rem; color: var(--muted); margin-left: 6px; }
+  .skip { margin-top: 10px; }
+  .skip button { font-size: 0.9rem; padding: 4px 12px; color: var(--muted); }
+  .skip kbd { font-size: 0.7rem; margin-left: 6px; }
+  .feedback { margin-top: 12px; height: 1.4em; font-weight: 500; }
+  .feedback.ok { color: var(--green); }
+  .feedback.bad { color: var(--red); }
+
+  .columns { display: grid; gap: 12px; }
+  .col { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .col h3 { margin: 0; padding: 8px 12px; background: var(--accent); color: #fff; font-size: 1rem; display: flex; justify-content: space-between; }
+  .col ul { list-style: none; margin: 0; padding: 0; }
+  .col li { padding: 5px 12px; border-top: 1px solid var(--rule); font-size: 0.92rem; min-height: 1.9em; }
+  .col li .bn { font-style: italic; color: var(--muted); font-size: 0.85em; }
+  .col li .note { display: block; color: var(--muted); font-size: 0.78em; }
+  .col li.empty { background: var(--empty); }
+  .col li.wrong { background: var(--wrong-bg); }
+  .col li.wrong .got { color: var(--red); font-size: 0.78em; }
+  .col li.missed { background: var(--missed-bg); }
+
+  .choices input { font-size: 1.3rem; padding: 8px 12px; width: 320px; border: 2px solid var(--border); border-radius: 6px; text-align: center; }
+  .choices input:focus { outline: none; border-color: var(--accent-fg); }
+  .board-type ul { columns: 2; column-gap: 0; }
+  body.wide .board-type ul { columns: 300px; }
+  .board-type li { break-inside: avoid; }
+  .columns.grouped { display: flex; flex-direction: column; gap: 12px; }
+  .clade { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; max-width: 100%; border-radius: 10px; }
+  .clade-label { flex-basis: 100%; margin-bottom: -4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .clade.major { padding: 10px; border: 1px dashed var(--clade-major); }
+  .clade.minor { padding: 8px; border: 1px solid var(--clade-minor); background: var(--tint-minor); }
+  .clade.order { padding: 6px; border: 1px solid var(--clade-order); background: var(--tint-order); }
+  .clade.order > .clade-label { text-transform: none; letter-spacing: 0; font-size: 0.78rem; font-weight: 600; }
+  .clade .col { flex: 0 0 200px; }
+  .columns.grouped h3 { font-size: 0.9rem; padding: 6px 10px; }
+  .columns.grouped li { font-size: 0.82rem; padding: 4px 10px; }
+  .remaining { padding: 8px 12px; color: var(--muted); border-top: 1px solid var(--rule); font-size: 0.9rem; }
+
+  /* Tree-filling mode */
+  body.tree-mode main { max-width: 1400px; }
+  body.tree-mode .blurb { max-width: 900px; }
+  body.wide main { max-width: none; }
+  body.tree-mode #sticky { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: 8px; }
+  body.tree-mode .prompt { min-height: 0; padding: 10px 16px; text-align: left; }
+  body.tree-mode .prompt .feedback { margin-top: 4px; height: 1.3em; }
+  .tree-msg { color: var(--muted); }
+  .tree-msg b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .tree-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; padding: 8px; }
+  .tree { position: relative; }
+  .tree svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  .tree line { stroke: var(--tree-line); stroke-width: 1.5; stroke-linecap: square; }
+  .tree line.on { stroke: var(--accent-fg); stroke-width: 2.5; }
+  .tree text { font: 600 11.5px -apple-system, system-ui, sans-serif; fill: var(--accent-fg); }
+  .tree circle { fill: var(--accent-fg); }
+  .leaf { position: absolute; height: 22px; min-width: 170px; border-radius: 4px; font-size: 0.9rem;
+          line-height: 20px; padding: 0 6px; white-space: nowrap; border: 1px solid transparent; scroll-margin: 160px 0 40px; }
+  .leaf.empty { border: 1px dashed var(--leaf-empty); background: var(--empty); cursor: pointer; }
+  .leaf.empty:hover { border-color: var(--accent-fg); }
+  .leaf.active { border: 2px solid var(--accent-fg); background: var(--panel); padding: 0; line-height: 18px; }
+  .leaf input { width: 100%; height: 100%; border: 0; font: inherit; padding: 0 6px; outline: none; background: transparent; }
+  .leaf.ok { color: var(--green); }
+  .leaf.ok, .leaf.wrong, .leaf.missed { box-shadow: inset 4px 0 0 var(--oc); padding-left: 9px; }
+  .leaf.wrong { background: var(--wrong-bg); }
+  .leaf.missed { background: var(--missed-bg); }
+  .grade { position: absolute; width: 7px; border: 1.5px dashed var(--grade); border-left: none; border-radius: 0 4px 4px 0; }
+  .grade-label { position: absolute; transform: translateY(-50%); white-space: nowrap;
+                 font: italic 600 11.5px -apple-system, system-ui, sans-serif; color: var(--grade); }
+  .grade.on { border-style: solid; border-width: 2px; border-left: none; }
+  .leaf .spp { color: var(--muted); font-size: 0.75em; margin-left: 6px; }
+  .leaf .got { color: var(--red); font-size: 0.75em; margin-left: 6px; }
+
+  .col.current { outline: 3px solid var(--accent-fg); outline-offset: 1px; }
+  .col li .spp { color: var(--muted); font-size: 0.8em; margin-left: 6px; }
+  .skip button + button { margin-left: 6px; }
+
+  /* Wikipedia lead images */
+  .wimg img { opacity: 0; transition: opacity 0.2s; }
+  .wimg img.in { opacity: 1; }
+  .wimg.none, body.noimg .wimg { display: none; }
+  .prompt .wimg:not(.shown) { display: none; }   /* no empty gap while loading or if it fails */
+  .prompt .wimg { height: 210px; margin: -8px auto 14px; display: flex; justify-content: center; align-items: center; }
+  .prompt .wimg img { max-height: 100%; max-width: 100%; border-radius: 6px; box-shadow: 0 1px 4px var(--shadow); }
+  .prompt .wimg.small { height: 130px; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 2px; }
+  .thumbs:empty { display: none; }
+  .thumbs .wimg { width: 42px; height: 42px; border-radius: 4px; overflow: hidden; background: var(--thumb-bg); }
+  .thumbs .wimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumbs .wimg.missed img.in { opacity: 0.45; filter: grayscale(0.6); }
+  body.noimg .thumbs { display: none; }
+  #themeBtn { font-size: 0.85rem; padding: 4px 10px; color: var(--muted); }
+  .imgToggle { color: var(--muted); font-size: 0.9rem; user-select: none; cursor: pointer; }
+
+  .prefs { display: flex; align-items: center; gap: 16px; }
+  .stat, #themeBtn, .imgToggle { white-space: nowrap; }
+  .col { min-width: 0; }
+  .col h3 { gap: 8px; }
+  .col li { overflow-wrap: anywhere; }
+
+  /* Touch screens: keyboard hints are meaningless. */
+  @media (hover: none) { kbd { display: none; } }
+
+  /* Phones */
+  @media (max-width: 600px) {
+    main { padding: 10px 10px 40px; }
+    select { width: 100%; margin-bottom: 6px; }
+    h1 { display: none; }                      /* the dropdown already names the quiz */
+    .blurb { font-size: 0.85rem; margin-bottom: 10px; display: -webkit-box; -webkit-box-orient: vertical;
+             -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; }
+    .blurb.open { display: block; }
+    body.running .blurb { display: none; }
+
+    .bar { flex-wrap: wrap; gap: 6px 12px; padding: 8px 10px; margin-bottom: 10px; }
+    .bar .stat { font-size: 0.95rem; }
+    .bar button { padding: 6px 10px; }
+    .bar .spacer { flex-basis: 100%; height: 0; }   /* row 1: stats; row 2: settings + buttons */
+    .prefs { flex: 1; gap: 10px; font-size: 0.8rem; }
+    #themeBtn { padding: 2px 8px; font-size: 0.8rem; }
+    .imgToggle { font-size: 0.8rem; }
+
+    .prompt { padding: 12px 10px; min-height: 0; margin-bottom: 10px; }
+    .prompt .wimg { height: 140px; margin: 0 auto 8px; }
+    .prompt .wimg.small { height: 80px; }
+    .prompt .common { font-size: 1.45rem; line-height: 1.2; }
+    .prompt .binomial { font-size: 0.95rem; }
+    .choices { gap: 8px; margin-top: 12px; }
+    .choices button { flex: 1 1 0; min-width: 0; padding: 10px 6px; font-size: 1rem; }
+    .choices input { width: 100%; font-size: 1.1rem; }
+    .choices.many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .choices.many button { padding: 8px 6px; font-size: 0.92rem; line-height: 1.2; }
+    .columns.many { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .skip { margin-top: 8px; }
+    .feedback { height: auto; min-height: 1.4em; font-size: 0.9rem; }
+    .final .big { font-size: 1.7rem; }
+
+    .columns { gap: 6px; }
+    .col h3 { font-size: 0.85rem; padding: 6px 8px; }
+    .col li { font-size: 0.8rem; padding: 4px 8px; }
+    .col li .note { font-size: 0.72rem; }
+    .board-type ul { columns: 1; }
+    .columns.grouped { gap: 8px; }
+    .clade { gap: 6px; }
+    .clade.major { padding: 6px; }
+    .clade.minor { padding: 5px; }
+    .clade.order { padding: 4px; }
+    .clade .col { flex: 1 1 150px; }
+    .thumbs .wimg { width: 36px; height: 36px; }
+
+    body.running #sticky { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: 6px; }
+    body.running .prompt .wimg { height: 100px; }
+    /* Compact header while scrolling through the boxes */
+    body.compact .bar { padding: 4px 10px; margin-bottom: 4px; }
+    body.compact .bar .prefs, body.compact #startBtn, body.compact #giveUpBtn { display: none; }
+    body.compact .bar .spacer { display: none; }
+    body.compact .prompt { padding: 6px 10px; margin-bottom: 6px; cursor: pointer; }
+    body.compact .prompt .wimg, body.compact .prompt .skip, body.compact .prompt .choices { display: none; }
+    body.compact .prompt .common { font-size: 1.1rem; display: inline; }
+    body.compact .prompt .binomial { font-size: 0.85rem; display: inline; margin-left: 6px; }
+    body.compact .prompt .feedback { margin-top: 2px; min-height: 1.2em; font-size: 0.8rem; }
+    body.tree-mode .prompt { padding: 8px 10px; }
+    .leaf { min-width: 128px; font-size: 0.85rem; }
+    .tree-wrap { padding: 4px; }
+    .tree-msg { font-size: 0.85rem; }
+  }
+
+  body.running .columns.tappable .col { cursor: pointer; transition: box-shadow 0.1s, transform 0.05s; }
+  body.running .columns.tappable .col:hover { box-shadow: 0 0 0 2px var(--accent-fg); }
+  body.running .columns.tappable .col:active { transform: scale(0.98); }
+
+  .final { text-align: center; }
+  .final .big { font-size: 2.4rem; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <select id="quizSelect"></select>
+  <h1 id="title"></h1>
+  <p class="blurb" id="blurb"></p>
+
+  <div id="sticky">
+  <div class="bar">
+    <span class="stat">Score <b id="score">0</b>/<b id="total">0</b></span>
+    <span class="stat">Time <b id="timer">0:00</b></span>
+    <span class="spacer"></span>
+    <span class="prefs">
+      <button id="themeBtn" title="Switch between your system setting, light and dark"></button>
+      <label class="imgToggle"><input type="checkbox" id="imgToggle"> Images</label>
+    </span>
+    <button id="startBtn" class="primary">Start</button>
+    <button id="giveUpBtn" disabled>Give up</button>
+  </div>
+
+  <div class="prompt" id="prompt"></div>
+  </div>
+  <div class="columns" id="columns"></div>
+</main>
+
+<script src="quizzes.js"></script>
+<script src="images.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let quiz, deck = [], queue, results = [], current, timeLeft, timerId, running = false, locked = false;
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// k items from `items` without replacement, each draw proportional to weight(item)
+// (Efraimidis–Spirakis: smallest k of -ln(U)/w).
+function weightedSample(items, k, weight) {
+  return items.map((x) => ({ x, key: -Math.log(Math.random()) / Math.max(weight(x), 1e-9) }))
+    .sort((a, b) => a.key - b.key).slice(0, k).map((e) => e.x);
+}
+
+const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const norm = (s) => s.toLowerCase().replace(/[^a-z]/g, "");
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const isTouch = matchMedia("(hover: none)").matches;
+let typedLast = false;   // was the last answer typed (vs. tapped)?
+// Images: the Wikipedia article for an item (species use their binomial).
+let showImages = (() => { try { return localStorage.getItem("showImages") !== "0"; } catch { return true; } })();
+const wikiTitle = (m) => m.wiki || m.name;
+const wimg = (title, cls = "") => `<div class="wimg ${cls}"><img data-wiki="${esc(title)}" alt=""></div>`;
+const thumb = (title, cls = "") => `<span class="wimg ${cls}" title="${esc(title)}"><img data-wiki="${esc(title)}" alt=""></span>`;
+const hydrate = (root, px) => showImages && WikiImages.hydrate(root, px);
+const prefetchImages = (titles) => showImages && WikiImages.prefetch(titles);
+const label = (k) => quiz.categories.find((c) => c.key === k).label;
+const isType = () => quiz.mode === "type";
+// Items for one round: the whole quiz, or a random sample if `sample` is set.
+const makeDeck = () => !quiz.items ? [] : quiz.sample ? shuffle([...quiz.items]).slice(0, quiz.sample) : [...quiz.items];
+
+// ---------------------------------------------------------------------------
+// Tree mode: fill in the leaves of a phylogeny (quiz.tree, fully resolved).
+// `fills` maps slot id -> {name, status: ok|wrong|missed, guess}.
+// ---------------------------------------------------------------------------
+const isTree = () => quiz.mode === "tree";
+const fmtN = (n) => n.toLocaleString("en-US");
+const spp = (name) => ORDER_SPECIES[name] || 0;
+const ORDER_BY_NORM = new Map(Object.keys(ORDERS).map((n) => [norm(n), n]));
+let root, slots, fills, fixedLeafX;
+
+function treeReset() {
+  // Scoring uses the tree with unnamed nodes collapsed: every order directly
+  // inside a named clade is interchangeable with the others there. `slots` are
+  // that tree's leaves (truth in .name, owning clade in .parent).
+  slots = [];
+  const build = (n, parent) => {
+    const node = { ...n, parent };
+    if (n.name) { node.id = slots.length; slots.push(node); }
+    else node.children = n.children.map((c) => build(c, node));
+    // Structural signature (labels included, leaf names not): sibling subtrees
+    // with the same shape are indistinguishable, so their contents can swap.
+    node.shape = n.name ? "L" : `${n.label}(${node.children.map((c) => c.shape).sort().join(",")})`;
+    return node;
+  };
+  // Each grade becomes a pseudo-clade grouping its members, so they only
+  // swap among themselves.
+  const addGrades = (n) => {
+    if (!n.children) return n;
+    let kids = n.children.map(addGrades);
+    for (const g of quiz.grades.filter((g) => g.parent === n.label)) {
+      const at = kids.findIndex((c) => g.members.includes(c.name));
+      const pseudo = { label: g.label, grade: true, children: kids.filter((c) => g.members.includes(c.name)) };
+      kids = kids.filter((c) => !g.members.includes(c.name));
+      kids.splice(at, 0, pseudo);
+    }
+    return { ...n, children: kids };
+  };
+  root = build(addGrades(collapseUnnamed(quiz.tree)), null);
+  // Preorder leaf ranges [lo, hi] for every node of the resolved tree; a
+  // grade's members must form one contiguous run.
+  let i = 0;
+  const rank = (n) => {
+    if (n.name) { n.lo = n.hi = i++; return; }
+    n.children.forEach(rank);
+    n.lo = n.children[0].lo;
+    n.hi = n.children[n.children.length - 1].hi;
+  };
+  rank(quiz.tree);
+  const idx = new Map();
+  (function walk(n) { n.name ? idx.set(n.name, n.lo) : n.children.forEach(walk); })(quiz.tree);
+  for (const g of quiz.grades) {
+    const r = g.members.map((m) => idx.get(m));
+    g.lo = Math.min(...r); g.hi = Math.max(...r);
+    if (g.hi - g.lo + 1 !== r.length) console.warn(`grade ${g.label} isn't contiguous`);
+  }
+  fills = new Map();
+  // Fix the leaf column to where the fully resolved tree would put it, so the
+  // layout doesn't shift sideways as structure is revealed.
+  fixedLeafX = layoutTree(structuredClone(quiz.tree)).leafX;
+}
+
+// Is there a shape-preserving relabelling of the tree that maps each filled
+// slot to the order written in it? `f` maps slot id -> order name.
+function consistent(f, slot = root, truth = root) {
+  if (slot.name) return !f.has(slot.id) || f.get(slot.id) === truth.name;
+  const used = slot.children.map(() => false);
+  const assign = (i) => {
+    if (i === slot.children.length) return true;
+    const sc = slot.children[i];
+    return truth.children.some((tc, j) => {
+      if (used[j] || tc.shape !== sc.shape || !consistent(f, sc, tc)) return false;
+      used[j] = true;
+      if (assign(i + 1)) return true;
+      used[j] = false;
+      return false;
+    });
+  };
+  return assign(0);
+}
+
+const fillNames = (extra) => {
+  const f = new Map([...fills].map(([id, v]) => [id, v.name]));
+  if (extra) f.set(...extra);
+  return f;
+};
+const accepts = (slotId, name) => consistent(fillNames([slotId, name]));
+// Some order that could validly go in this slot, given what's filled so far.
+const revealFor = (slotId) => slots.map((s) => s.name).find((n) => accepts(slotId, n));
+const treeScore = () => [...fills.values()].filter((v) => v.status === "ok").reduce((a, v) => a + spp(v.name), 0);
+const treeTotal = () => slots.reduce((a, s) => a + spp(s.name), 0);
+
+function layoutTree(root, minLeafX = 0) {
+  const ROW = 28, STEP = 16, PAD = 14;
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = "600 11.5px -apple-system, system-ui, sans-serif";
+  const labelW = (n) => n.label ? ctx.measureText(n.label).width + 7 : 0;
+  const leaves = [];
+  let leafX = 0;
+  const place = (n, x) => {
+    n.x = x;
+    if (!n.children) { n.y = PAD + ROW * leaves.length + ROW / 2; leaves.push(n); return; }
+    n.children.forEach((c) => place(c, x + Math.max(STEP, labelW(c))));
+    n.y = (n.children[0].y + n.children[n.children.length - 1].y) / 2;
+    if (n.children.some((c) => !c.children)) leafX = Math.max(leafX, x + STEP);
+  };
+  place(root, labelW(root) + 2);
+  leafX = Math.max(leafX + 8, minLeafX);
+  return { leafX, width: leafX + 240, height: leaves.length * ROW + 2 * PAD, leaves };
+}
+
+// The tree as drawn: within each named clade, the resolved (unnamed) structure
+// is shown only for the orders placed so far plus the named sub-clades. Empty
+// leaves hang straight off their clade's node, since any member could go there.
+function displayTree() {
+  const placed = new Map(), empties = new Map();
+  for (const s of slots) {
+    const f = fills.get(s.id), lab = s.parent.label;
+    if (f) placed.set(f.name, { slot: s.id, fill: f });
+    else empties.set(lab, [...(empties.get(lab) || []), s.id]);
+  }
+  // Display nodes keep `src`, the resolved node they stand for.
+  const induce = (n) => {
+    if (n.name) return placed.has(n.name) ? { name: n.name, src: n, ...placed.get(n.name) } : null;
+    if (n.label) return clade(n);
+    const kids = n.children.map(induce).filter(Boolean);
+    return kids.length > 1 ? { label: "", src: n, children: kids } : kids[0] || null;
+  };
+  const clade = (n) => {
+    const c = { label: n.label, src: n, children: n.children.map(induce).filter(Boolean) };
+    for (const g of quiz.grades.filter((g) => g.parent === n.label)) {
+      // Hang the grade's empty leaves on the deepest unnamed node that still
+      // contains the whole grade, just before the first child that reaches
+      // the grade's span, so its rows stay contiguous for the bracket.
+      let d = c, deeper;
+      while ((deeper = d.children.find((k) => k.children && !k.label && k.src.lo <= g.lo && k.src.hi >= g.hi))) d = deeper;
+      const ge = (empties.get(g.label) || []).map((id) => ({ slot: id }));
+      const at = d.children.findIndex((k) => k.src && k.src.hi >= g.lo);
+      d.children.splice(at < 0 ? d.children.length : at, 0, ...ge);
+    }
+    c.children.push(...(empties.get(n.label) || []).map((id) => ({ slot: id })));
+    return c;
+  };
+  const tree = clade(quiz.tree);
+  const link = (n, parent) => { n.parent = parent; n.children?.forEach((c) => link(c, n)); };
+  link(tree, null);
+  return tree;
+}
+
+// Dashed bracket + label to the right of each grade's leaves. Positioned after
+// render so each bracket just clears its own rows' leaf boxes.
+function drawGrades(treeEl, width, activeId) {
+  for (const g of quiz.grades) {
+    const els = [...treeEl.querySelectorAll(".leaf")].filter((e) => e.dataset.grade === g.label);
+    if (!els.length) continue;
+    const x = Math.max(...els.map((e) => e.offsetLeft + e.offsetWidth)) + 6;
+    const top = Math.min(...els.map((e) => e.offsetTop)) + 1;
+    const bottom = Math.max(...els.map((e) => e.offsetTop + e.offsetHeight)) - 1;
+    const on = activeId != null && slots[activeId].parent.label === g.label ? " on" : "";
+    const br = document.createElement("div");
+    br.className = "grade" + on;
+    Object.assign(br.style, { left: `${x}px`, top: `${top}px`, height: `${bottom - top}px` });
+    const lab = document.createElement("div");
+    lab.className = "grade-label" + on;
+    lab.textContent = g.label;
+    Object.assign(lab.style, { left: `${x + 13}px`, top: `${(top + bottom) / 2}px` });
+    treeEl.append(br, lab);
+    width = Math.max(width, x + 13 + lab.offsetWidth + 12);
+  }
+  treeEl.style.width = `${width}px`;
+  treeEl.querySelector("svg").setAttribute("width", width);
+}
+
+function renderTree(reveal) {
+  if (reveal) {
+    for (const s of slots) if (!fills.has(s.id)) fills.set(s.id, { name: revealFor(s.id), status: "missed" });
+  }
+  const tree = displayTree();
+  const L = layoutTree(tree, fixedLeafX);
+  const activeId = running && current != null && !fills.has(current) ? current : null;
+  const active = L.leaves.find((n) => n.slot === activeId && !n.fill);
+  const onPath = new Set();
+  for (let n = active; n; n = n.parent) onPath.add(n);
+  const lines = [], labels = [];
+  const draw = (n) => {
+    if (!n.children) return;
+    const ys = n.children.map((c) => c.y);
+    lines.push(`<line x1="${n.x}" x2="${n.x}" y1="${Math.min(...ys)}" y2="${Math.max(...ys)}"/>`);
+    for (const c of n.children) {
+      const x2 = c.children ? c.x : L.leafX;
+      lines.push(`<line class="${onPath.has(c) ? "on" : ""}" x1="${n.x}" x2="${x2}" y1="${c.y}" y2="${c.y}"/>`);
+      draw(c);
+    }
+    if (n.label) {
+      labels.push(`<text x="${n.x - 5}" y="${n.y - 5}" text-anchor="end">${esc(n.label)}</text>`);
+      labels.push(`<circle cx="${n.x}" cy="${n.y}" r="2.5"/>`);
+    }
+  };
+  lines.push(`<line class="${active ? "on" : ""}" x1="0" x2="${tree.x}" y1="${tree.y}" y2="${tree.y}"/>`);
+  draw(tree);
+  const leaves = L.leaves.map((n) => {
+    const sp = slots[n.slot].parent;
+    const pos = `data-grade="${sp.grade ? esc(sp.label) : ""}" style="left:${L.leafX + 4}px;top:${n.y - 11}px"`;
+    if (n === active) return `<div class="leaf active" ${pos}><input id="guess" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Order…"></div>`;
+    const f = n.fill;
+    if (!f) return `<div class="leaf empty" data-slot="${n.slot}" ${pos}></div>`;
+    const got = f.status === "wrong" ? `<span class="got">(${f.guess ? `you typed ${esc(f.guess)}` : "no answer"})</span>` : "";
+    const tinted = pos.replace('style="', `style="--oc: ${orderColor(f.name)}; `);
+    return `<div class="leaf ${f.status}" title="e.g. ${esc(ORDERS[f.name].ex)}" ${tinted}>${f.name}` +
+      `<span class="spp">~${fmtN(spp(f.name))} spp.</span>${got}</div>`;
+  }).join("");
+  const board = $("columns");
+  board.className = "columns";
+  board.style.gridTemplateColumns = "1fr";
+  board.innerHTML = `<div class="tree-wrap"><div class="tree" style="width:${L.width}px;height:${L.height}px">
+    <svg width="${L.width}" height="${L.height}">${lines.join("")}${labels.join("")}</svg>${leaves}</div></div>`;
+  board.querySelectorAll(".leaf.empty").forEach((el) => el.addEventListener("click", () => jumpTo(+el.dataset.slot)));
+  drawGrades(board.querySelector(".tree"), L.width, activeId);
+  if (active) {
+    const input = $("guess");
+    input.focus({ preventScroll: true });
+    input.parentElement.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    input.addEventListener("input", () => {
+      const name = ORDER_BY_NORM.get(norm(input.value));
+      if (name && accepts(current, name)) treeAnswer(name);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.stopPropagation();
+      const typed = input.value.trim();
+      const name = ORDER_BY_NORM.get(norm(typed));
+      if (typed && !name) return treeFeedback(`“${typed}” isn't an order name`, "bad");
+      if (name && [...fills.values()].some((v) => v.name === name)) return treeFeedback(`${name} is already on the tree`, "bad");
+      treeAnswer(name, typed);
+    });
+  }
+}
+
+function treeFeedback(text, cls) {
+  const fb = $("feedback");
+  if (fb) { fb.className = "feedback " + cls; fb.textContent = text; }
+}
+
+function treePrompt() {
+  const old = $("feedback");
+  const keep = old ? `class="${old.className}">${esc(old.textContent)}` : `class="feedback">`;
+  const placed = [...fills.values()].filter((v) => v.status === "ok").length;
+  $("prompt").innerHTML = `<div class="tree-msg"><b>${placed}/${slots.length}</b> orders placed ·
+    type the order for the highlighted leaf. Tab skips it, Enter on a blank gives it up,
+    and you can click any empty leaf to jump there.</div><div id="feedback" ${keep}</div>`;
+}
+
+function treeNext() {
+  current = queue.shift();
+  locked = false;
+  if (current == null) return finish();
+  treePrompt();
+  renderTree();
+}
+
+// Move the cursor to a leaf the user clicked.
+function jumpTo(id) {
+  if (!running || locked || id === current || fills.has(id)) return;
+  queue = queue.filter((x) => x !== id);
+  queue.unshift(current);
+  current = id;
+  renderTree();
+}
+
+function treeAnswer(name, typed) {
+  if (!running || locked || current == null) return;
+  locked = true;
+  const ok = !!name && accepts(current, name);
+  const shown = ok ? name : revealFor(current);
+  fills.set(current, { name: shown, status: ok ? "ok" : "wrong", guess: typed });
+  $("score").textContent = fmtN(treeScore());
+  renderTree();
+  treeFeedback(ok ? `✓ ${name} · e.g. ${ORDERS[name].ex}` : `✗ ${shown} goes there · e.g. ${ORDERS[shown].ex}`, ok ? "ok" : "bad");
+  setTimeout(next, ok ? 350 : 1800);
+}
+
+// ---------------------------------------------------------------------------
+// Families mode: name every family of each of `sample` random orders.
+// famFound maps each picked order -> families named so far, in naming order.
+// ---------------------------------------------------------------------------
+const isFam = () => quiz.mode === "families";
+const FAMILY_ORDER = new Map(), FAMILY_SPP = new Map(), FAMILY_BY_NORM = new Map();
+for (const [o, fs] of Object.entries(ORDER_FAMILIES)) for (const f of fs) {
+  FAMILY_ORDER.set(f.name, o); FAMILY_SPP.set(f.name, f.spp); FAMILY_BY_NORM.set(norm(f.name), f.name);
+}
+for (const [syn, fam] of Object.entries(FAMILY_SYNONYMS)) FAMILY_BY_NORM.set(norm(syn), fam);
+let famPick = [], famFound = new Map();
+const famTotal = () => famPick.reduce((a, o) => a + ORDER_FAMILIES[o].reduce((b, f) => b + f.spp, 0), 0);
+const famScore = () => [...famFound.values()].flat().reduce((a, f) => a + FAMILY_SPP.get(f), 0);
+
+// "1,200 of 5,700 spp. named": species in the families found so far, out of the order's total.
+function famSppLine(o) {
+  const fams = ORDER_FAMILIES[o], found = famFound.get(o);
+  const got = fams.filter((f) => found.includes(f.name)).reduce((a, f) => a + f.spp, 0);
+  const all = fams.reduce((a, f) => a + f.spp, 0);
+  return `${fmtN(got)} of ~${fmtN(all)} spp. named`;
+}
+
+function famNext() {
+  current = queue.shift();
+  locked = false;
+  if (current == null) return finish();
+  $("prompt").innerHTML = `
+    ${showImages ? wimg(current, "small") : ""}
+    <div class="common">${current}</div>
+    <div class="binomial"><span id="famEx" hidden>e.g. ${esc(ORDERS[current].ex)} · </span><span id="famCount">${famSppLine(current)}</span></div>
+    <div class="choices"><input id="guess" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Family…"></div>
+    <div class="skip"><button id="doneBtn">Done with this order<kbd>Enter</kbd></button>
+      <button id="skipBtn">Come back later<kbd>Tab</kbd></button>
+      <button id="exBtn">Show examples</button></div>
+    <div class="feedback" id="feedback"></div>`;
+  $("doneBtn").addEventListener("click", () => { if (!locked) next(); });
+  $("skipBtn").addEventListener("click", skip);
+  hydrate($("prompt"));
+  if (showImages && queue[0]) WikiImages.preload(queue[0]);
+  $("exBtn").addEventListener("click", () => { $("famEx").hidden = false; $("exBtn").remove(); $("guess").focus(); });
+  const input = $("guess");
+  input.focus();
+  input.addEventListener("input", () => {
+    const fam = FAMILY_BY_NORM.get(norm(input.value));
+    if (fam && FAMILY_ORDER.get(fam) === current && !famFound.get(current).includes(fam)) famAccept(fam, input);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.stopPropagation();
+    const typed = input.value.trim();
+    if (!typed) return locked || next();
+    const fam = FAMILY_BY_NORM.get(norm(typed));
+    const fb = !fam ? `“${typed}” isn't a family name I know`
+      : FAMILY_ORDER.get(fam) !== current ? `${fam} is in ${FAMILY_ORDER.get(fam) || "an order not in this quiz"}`
+      : `Already named ${fam}`;
+    famFeedback(`✗ ${fb}`, "bad");
+    input.select();
+  });
+  famBoard();
+}
+
+function famFeedback(text, cls) {
+  const fb = $("feedback");
+  fb.className = "feedback " + cls;
+  fb.textContent = text;
+}
+
+function famAccept(fam, input) {
+  const found = famFound.get(current);
+  found.push(fam);
+  // Typed an alternative name? Say which APG IV family it was credited to.
+  const typed = input.value.trim();
+  const via = norm(typed) !== norm(fam) ? `${typed} → ` : "";
+  input.value = "";
+  $("score").textContent = fmtN(famScore());
+  famFeedback(`✓ ${via}${fam} · ~${fmtN(FAMILY_SPP.get(fam))} spp.`, "ok");
+  famBoard();
+  $("famCount").textContent = famSppLine(current);
+  const n = ORDER_FAMILIES[current].length;
+  if (found.length === n) {
+    locked = true;
+    input.disabled = true;
+    famFeedback(`✓ ${fam} — that's all ${n} families in ${current}!`, "ok");
+    setTimeout(next, 900);
+  }
+}
+
+// One box per picked order, in phylogenetic (ORDERS) sequence. Named families
+// stack at the top in naming order; on reveal the missed ones follow, biggest first.
+function famBoard(reveal = false) {
+  const board = $("columns");
+  board.className = "columns grouped";
+  board.style.gridTemplateColumns = "";
+  const li = (f, cls) => `<li class="${cls}">${f}<span class="spp">~${fmtN(FAMILY_SPP.get(f))} spp.</span></li>`;
+  const colHtml = (o) => {
+    const fams = ORDER_FAMILIES[o], found = famFound.get(o);
+    const missed = fams.filter((f) => !found.includes(f.name)).sort((a, b) => b.spp - a.spp);
+    const lis = found.map((f) => li(f, "")).join("") + (reveal
+      ? missed.map((f) => li(f.name, "missed")).join("")
+      : missed.map(() => `<li class="empty"></li>`).join(""));
+    const cur = running && o === current ? " current" : "";
+    // A little cluster of family images that grows as you name them.
+    const thumbs = found.map((f) => thumb(f)).join("") +
+      (reveal ? missed.map((f) => thumb(f.name, "missed")).join("") : "");
+    return `<div class="col${cur}"><h3 style="background: ${orderColor(o)}"><span>${o}</span>` +
+      `<span>${found.length}/${fams.length}</span></h3><div class="thumbs">${thumbs}</div><ul>${lis}</ul></div>`;
+  };
+  // Same faint clade nesting as the family-sorting board: gymnosperms vs.
+  // angiosperms, then the main angiosperm groups.
+  const box = (cls, label, inner) => `<div class="clade ${cls}"><div class="clade-label">${label}</div>${inner}</div>`;
+  const groupLabels = { basal: "ANA grade, magnoliids & allies", monocot: "Monocots", eudicot: "Eudicots" };
+  const runs = (os, keyOf) => os.reduce((acc, o) => {
+    const k = keyOf(o), last = acc.at(-1);
+    if (last && last.key === k) last.items.push(o); else acc.push({ key: k, items: [o] });
+    return acc;
+  }, []);
+  const grp = (o) => ORDERS[o].group;
+  board.innerHTML = runs(famPick, (o) => grp(o) === "gymnosperm" ? "Gymnosperms" : "Angiosperms")
+    .map((m) => box("major", m.key, m.key === "Gymnosperms" ? m.items.map(colHtml).join("")
+      : runs(m.items, grp).map((r) => box("minor", groupLabels[r.key], r.items.map(colHtml).join(""))).join("")))
+    .join("");
+  hydrate(board, 120);
+}
+
+function loadQuiz(id) {
+  stopTimer();
+  quiz = QUIZZES.find((q) => q.id === id);
+  running = false;
+  typedLast = false;
+  document.body.classList.remove("running", "compact");
+  $("blurb").classList.remove("open");
+  results = [];
+  deck = makeDeck();
+  timeLeft = quiz.timeLimit;
+  $("title").textContent = quiz.title;
+  $("blurb").textContent = quiz.blurb;
+  $("total").textContent = deck.length;
+  $("score").textContent = 0;
+  $("timer").textContent = fmt(timeLeft);
+  $("startBtn").disabled = false;
+  $("startBtn").textContent = "Start";
+  $("giveUpBtn").disabled = true;
+  document.body.classList.toggle("tree-mode", isTree());
+  // Quizzes whose answers are specific orders/families, or that have many bins,
+  // get the full page width.
+  document.body.classList.toggle("wide", isTree() || isType() || isFam() || quiz.categories?.length > 3);
+  if (isFam()) {
+    famPick = []; famFound = new Map();
+    $("total").textContent = "—";
+    $("prompt").innerHTML = `<div class="common">${quiz.sample} orders</div>
+      <div class="binomial">Press Start (or Enter). Type families as you think of them; Enter on a blank
+      moves to the next order, Tab saves this one for later.</div>`;
+    return famBoard();
+  }
+  if (isTree()) {
+    treeReset();
+    $("total").textContent = fmtN(treeTotal());
+    $("prompt").innerHTML = `<div class="tree-msg"><b>${slots.length}</b> orders to place, worth
+      ${fmtN(treeTotal())} species in all. Press Start (or Enter).</div>`;
+    return renderTree();
+  }
+  const how = isType()
+    ? (quiz.board === "grouped" ? "Type your answers, or tap the right box below." : "Type your answers.") + " Tab skips one for later."
+    : `Answer with the buttons, hotkeys (${quiz.categories.map((c) => c.hotkey.toUpperCase()).join(" / ")}) or by tapping a column; Tab skips one for later.`;
+  $("prompt").innerHTML = `<div class="common">${deck.length} to go</div>
+    <div class="binomial">Press Start (or Enter). ${how}</div>`;
+  renderBoard();
+}
+
+function start() {
+  if (isTree()) {
+    treeReset();
+    queue = shuffle(slots.map((s) => s.id));
+    $("total").textContent = fmtN(treeTotal());
+  } else if (isFam()) {
+    const rank = (o) => Object.keys(ORDERS).indexOf(o);
+    famPick = (quiz.weight ? weightedSample(quiz.orders, quiz.sample, quiz.weight) : shuffle([...quiz.orders]).slice(0, quiz.sample)).sort((a, b) => rank(a) - rank(b));
+    famFound = new Map(famPick.map((o) => [o, []]));
+    queue = shuffle([...famPick]);
+    $("total").textContent = fmtN(famTotal());
+    prefetchImages([...famPick, ...famPick.flatMap((o) => ORDER_FAMILIES[o].map((f) => f.name))]);
+  } else {
+    deck = makeDeck();
+    queue = shuffle([...deck]);
+    $("total").textContent = deck.length;
+    prefetchImages(deck.map(wikiTitle));
+  }
+  results = [];
+  timeLeft = quiz.timeLimit;
+  running = true;
+  document.body.classList.add("running");
+  $("score").textContent = 0;
+  $("startBtn").disabled = true;
+  $("giveUpBtn").disabled = false;
+  stopTimer();
+  timerId = setInterval(tick, 1000);
+  $("timer").textContent = fmt(timeLeft);
+  if (!isTree() && !isFam()) renderBoard();
+  next();
+}
+
+function tick() {
+  timeLeft--;
+  $("timer").textContent = fmt(timeLeft);
+  if (timeLeft <= 0) finish();
+}
+
+function stopTimer() { clearInterval(timerId); timerId = null; }
+
+function next() {
+  if (!running) return;
+  if (isTree()) return treeNext();
+  if (isFam()) return famNext();
+  current = queue.shift();
+  locked = false;
+  if (!current) return finish();
+  const controls = isType()
+    ? `<input id="guess" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Order…">`
+    : quiz.categories.map((c) =>
+        `<button data-cat="${c.key}" style="border-bottom: 3px solid ${binColor(c.key)}">${c.label}<kbd>${c.hotkey.toUpperCase()}</kbd></button>`).join("");
+  const many = !isType() && quiz.categories.length > 3 ? " many" : "";
+  $("prompt").innerHTML = `
+    ${showImages ? wimg(wikiTitle(current)) : ""}
+    <div class="common">${current.name}</div>
+    <div class="binomial">${current.sub}</div>
+    <div class="choices${many}">${controls}</div>
+    <div class="skip"><button id="skipBtn">Skip for now<kbd>Tab</kbd></button></div>
+    <div class="feedback" id="feedback"></div>`;
+  $("skipBtn").addEventListener("click", skip);
+  hydrate($("prompt"));
+  if (showImages && queue[0]) WikiImages.preload(wikiTitle(queue[0]));
+  if (isType()) {
+    const input = $("guess");
+    // On touch screens, only bring the keyboard back up if the last answer was
+    // typed; if you're answering by tapping boxes it stays out of the way.
+    if (!isTouch || typedLast) input.focus();
+    input.addEventListener("focus", () => (typedLast = true));
+    // Sporcle-style: a correct answer is accepted the moment it's typed.
+    input.addEventListener("input", () => {
+      if (norm(input.value) === norm(current.answer)) answer(input.value);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.stopPropagation(); answer(input.value); }
+    });
+  } else {
+    $("prompt").querySelectorAll("button[data-cat]").forEach((b) =>
+      b.addEventListener("click", () => answer(b.dataset.cat)));
+  }
+}
+
+function answer(guess) {
+  if (!running || locked || !current) return;
+  locked = true;
+  const ok = isType() ? norm(guess) === norm(current.answer) : guess === current.cat;
+  results.push({ ...current, guess, ok });
+  $("score").textContent = results.filter((r) => r.ok).length;
+  const fb = $("feedback");
+  fb.className = "feedback " + (ok ? "ok" : "bad");
+  fb.textContent = ok ? `✓ ${current.note}`
+    : isType() ? `✗ ${current.note}`
+    : `✗ ${label(current.cat)} — ${current.note}`;
+  $("prompt").querySelectorAll("button, input").forEach((b) => (b.disabled = true));
+  renderBoard();
+  setTimeout(next, ok ? 600 : isType() ? 2500 : 1800);
+}
+
+// Send the current item to the back of the queue without answering it.
+function skip() {
+  if (!running || locked || current == null) return;
+  queue.push(current);
+  next();
+}
+
+function finish() {
+  if (!running) return;
+  running = false;
+  document.body.classList.remove("running", "compact");
+  stopTimer();
+  $("giveUpBtn").disabled = true;
+  $("startBtn").disabled = false;
+  $("startBtn").textContent = "Play again";
+  if (isTree()) {
+    renderTree(true);
+    const vals = [...fills.values()];
+    const got = vals.filter((v) => v.status === "ok").length;
+    const wrong = vals.filter((v) => v.status === "wrong").length;
+    const pts = treeScore(), tot = treeTotal();
+    $("prompt").innerHTML = `<div class="final">
+      <div class="big">${fmtN(pts)} / ${fmtN(tot)} species (${Math.round((100 * pts) / tot)}%)</div>
+      <div class="binomial">${got}/${slots.length} orders · ${fmt(quiz.timeLimit - timeLeft)} elapsed ·
+        ${wrong} wrong · ${slots.length - got - wrong} unanswered</div></div>`;
+    return;
+  }
+  if (isFam()) {
+    famBoard(true);
+    const pts = famScore(), tot = famTotal();
+    const got = [...famFound.values()].flat().length;
+    const all = famPick.reduce((a, o) => a + ORDER_FAMILIES[o].length, 0);
+    const done = famPick.filter((o) => famFound.get(o).length === ORDER_FAMILIES[o].length).length;
+    $("prompt").innerHTML = `<div class="final">
+      <div class="big">${fmtN(pts)} / ${fmtN(tot)} species (${Math.round((100 * pts) / tot)}%)</div>
+      <div class="binomial">${got}/${all} families · ${done}/${famPick.length} orders complete ·
+        ${fmt(quiz.timeLimit - timeLeft)} elapsed</div></div>`;
+    return;
+  }
+  const score = results.filter((r) => r.ok).length;
+  const n = deck.length;
+  const pct = Math.round((100 * score) / n);
+  $("prompt").innerHTML = `<div class="final">
+    <div class="big">${score} / ${n} (${pct}%)</div>
+    <div class="binomial">${fmt(quiz.timeLimit - timeLeft)} elapsed ·
+      ${results.length - score} wrong · ${n - results.length} unanswered</div></div>`;
+  renderBoard(true);
+}
+
+// The order an item belongs to (or is), if any, for colouring.
+const itemOrder = (m) => m.order || (ORDERS[m.name] && m.name) || (ORDERS[m.answer] && m.answer) || null;
+
+// Colour for a sort-quiz bin, from the orders of every item that belongs in it.
+const binColor = (key) => {
+  const orders = quiz.items.filter((it) => it.cat === key).map(itemOrder).filter(Boolean);
+  if (!orders.length) return "";
+  return new Set(orders).size === 1 ? orderColor(orders[0]) : meanColor(orders);
+};
+
+function itemLi(m, r, wrongText, showNote = true) {
+  const cls = !r ? "missed" : r.ok ? "" : "wrong";
+  const extra = r && !r.ok ? ` <span class="got">(${wrongText})</span>` : "";
+  const sub = m.sub ? ` <span class="bn">${m.sub}</span>` : "";
+  const o = itemOrder(m);
+  const stripe = o ? ` style="box-shadow: inset 3px 0 0 ${orderColor(o)}"` : "";
+  return `<li class="${cls}"${stripe}>${m.name}${sub}${extra}${showNote ? `<span class="note">${m.note}</span>` : ""}</li>`;
+}
+
+// Sporcle-style answer board that fills in as you go. When `reveal` is set,
+// unanswered items are shown too (highlighted as missed).
+function renderBoard(reveal = false) {
+  if (isTree()) return renderTree(reveal);
+  if (isFam()) return famBoard(reveal);
+  const board = $("columns");
+  const answered = new Map(results.map((r) => [r.name, r]));
+  const rank = (m) => reveal ? 0 : (results.findIndex((r) => r.name === m.name) + 1 || Infinity);
+  const byRank = (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name);
+
+  const wrongText = (r) => !r || r.ok ? "" : isType()
+    ? (r.guess.trim() ? `you answered ${esc(r.guess.trim())}` : "no answer")
+    : `you said ${label(r.guess)}`;
+
+  if (isType() && quiz.board !== "grouped") {
+    // One list: answers in the order given, then (on reveal) whatever was missed.
+    const shown = reveal ? [...deck].sort(byRank) : results;
+    const got = results.filter((r) => r.ok).length;
+    const lis = shown.map((m) => itemLi(m, answered.get(m.name), wrongText(answered.get(m.name)))).join("");
+    const left = deck.length - results.length;
+    board.className = "columns";
+    board.style.gridTemplateColumns = "1fr";
+    board.innerHTML = `<div class="col board-type"><h3><span>Answers</span><span>${got}/${deck.length}</span></h3>
+      <ul>${lis}</ul>${!reveal && left ? `<div class="remaining">${left} remaining</div>` : ""}</div>`;
+    return;
+  }
+
+  // Sporcle-style boxes, one per group, with a blank slot per item. Sort quizzes
+  // group by category; grouped type quizzes group by answer, in ORDERS sequence
+  // (by the members' order when the answer is a family), then alphabetically.
+  const groupOf = (it) => isType() ? it.answer : it.cat;
+  const orderOf = (k) => deck.find((i) => groupOf(i) === k).order || k;
+  const orderRank = (k) => Object.keys(ORDERS).indexOf(orderOf(k));
+  const groups = isType()
+    ? [...new Set(deck.map(groupOf))]
+        .sort((a, b) => orderRank(a) - orderRank(b) || a.localeCompare(b))
+        .map((k) => ({ key: k, label: k }))
+    : quiz.categories.map((c) => ({ ...c, color: binColor(c.key) }));
+  if (isType()) {
+    // Boxes take their order's colour; families within an order step in lightness.
+    const siblings = (k) => groups.filter((g) => orderOf(g.key) === orderOf(k));
+    for (const g of groups) {
+      const sib = siblings(g.key), j = sib.indexOf(g);
+      const dl = sib.length > 1 ? Math.max(-0.12, Math.min(0.12, (j - (sib.length - 1) / 2) * 0.06)) : 0;
+      g.color = orderColor(orderOf(g.key), { dl });
+    }
+  }
+  board.className = "columns" + (isType() ? " grouped" : "");
+  board.style.gridTemplateColumns = isType() ? "" : `repeat(${groups.length}, minmax(0, 1fr))`;
+  board.classList.toggle("many", !isType() && groups.length > 3);
+  const colHtml = (g) => {
+    // While playing, answered items stack at the top in answer order so row
+    // position doesn't leak anything; on reveal, sort alphabetically.
+    const members = deck.filter((it) => groupOf(it) === g.key).sort(byRank);
+    const got = members.filter((m) => answered.get(m.name)?.ok).length;
+    const lis = members.map((m) => {
+      const r = answered.get(m.name);
+      if (!r && !reveal) return `<li class="empty"></li>`;
+      return itemLi(m, r, wrongText(r), !isType());
+    }).join("");
+    const bg = g.color ? ` style="background: ${g.color}"` : "";
+    return `<div class="col" data-key="${esc(g.key)}"><h3${bg}><span>${g.label}</span><span>${got}/${members.length}</span></h3><ul>${lis}</ul></div>`;
+  };
+  // Boxes you can tap to answer: sort quizzes' columns and grouped type boards.
+  board.classList.toggle("tappable", !isType() || quiz.board === "grouped");
+  if (!isType()) {
+    board.innerHTML = groups.map(colHtml).join("");
+    return;
+  }
+
+  // Grouped type boards nest the boxes inside faint clade boxes: gymnosperms vs.
+  // angiosperms, then the main angiosperm groups, then (when boxes are families)
+  // orders. Groups are already in ORDERS sequence, so each clade is one run.
+  const runs = (gs, keyOf) => gs.reduce((acc, g) => {
+    const k = keyOf(g), last = acc.at(-1);
+    if (last && last.key === k) last.items.push(g); else acc.push({ key: k, items: [g] });
+    return acc;
+  }, []);
+  const box = (cls, label, inner, bg) =>
+    `<div class="clade ${cls}"${bg ? ` style="background: ${bg}"` : ""}><div class="clade-label">${label}</div>${inner}</div>`;
+  const byFamily = groups.some((g) => orderOf(g.key) !== g.key);
+  const orderLevel = (gs) => byFamily
+    ? runs(gs, (g) => orderOf(g.key)).map((r) =>
+        box("order", r.key, r.items.map(colHtml).join(""), orderColor(r.key, { light: true }))).join("")
+    : gs.map(colHtml).join("");
+  const groupLabels = { basal: "ANA grade, magnoliids & allies", monocot: "Monocots", eudicot: "Eudicots" };
+  const orderGroup = (g) => ORDERS[orderOf(g.key)].group;
+  board.innerHTML = runs(groups, (g) => orderGroup(g) === "gymnosperm" ? "Gymnosperms" : "Angiosperms")
+    .map((m) => box("major", m.key, m.key === "Gymnosperms" ? orderLevel(m.items)
+      : runs(m.items, orderGroup).map((r) => box("minor", groupLabels[r.key], orderLevel(r.items))).join("")))
+    .join("");
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "Tab" && running) {
+    e.preventDefault();
+    return skip();
+  }
+  if (e.target.tagName === "INPUT") return;
+  if (!running && e.key === "Enter" && !$("startBtn").disabled) {
+    e.preventDefault();
+    return start();
+  }
+  if (isType() || isTree() || isFam()) return;
+  const c = quiz.categories.find((c) => c.hotkey === e.key.toLowerCase());
+  if (c) answer(c.key);
+});
+
+// Theme button cycles Auto → Light → Dark.
+const THEMES = ["auto", "light", "dark"];
+let themePref = (() => { try { return localStorage.getItem("theme") || "auto"; } catch { return "auto"; } })();
+// In "auto", data-theme is whatever the host page set (or absent, so the CSS
+// follows the system). Remember the host's value so switching back restores it.
+const htmlEl = document.documentElement;
+let hostTheme = themePref === "auto" ? htmlEl.dataset.theme ?? null : null, wrote = htmlEl.dataset.theme ?? null;
+new MutationObserver(() => {
+  const v = htmlEl.dataset.theme ?? null;
+  if (v === wrote) return;           // our own change
+  hostTheme = v;
+  if (themePref !== "auto") applyTheme();
+}).observe(htmlEl, { attributes: true, attributeFilter: ["data-theme"] });
+function applyTheme() {
+  const v = themePref === "auto" ? hostTheme : themePref;
+  wrote = v;
+  if (v) htmlEl.dataset.theme = v; else delete htmlEl.dataset.theme;
+  $("themeBtn").textContent = "Theme: " + { auto: "auto", light: "light", dark: "dark" }[themePref];
+}
+$("themeBtn").addEventListener("click", (e) => {
+  themePref = THEMES[(THEMES.indexOf(themePref) + 1) % THEMES.length];
+  try { localStorage.setItem("theme", themePref); } catch {}
+  applyTheme();
+  e.target.blur();
+});
+applyTheme();
+
+$("imgToggle").checked = showImages;
+document.body.classList.toggle("noimg", !showImages);
+$("imgToggle").addEventListener("change", (e) => {
+  showImages = e.target.checked;
+  try { localStorage.setItem("showImages", showImages ? "1" : "0"); } catch {}
+  document.body.classList.toggle("noimg", !showImages);
+  e.target.blur();
+  if (!showImages) return;
+  if (running && isFam()) { prefetchImages([...famPick, ...famPick.flatMap((o) => ORDER_FAMILIES[o].map((f) => f.name))]); famBoard(); }
+  else if (running && !isTree()) prefetchImages(deck.map(wikiTitle));
+});
+// Reveal an image box only once its picture has actually loaded.
+document.addEventListener("load", (e) => {
+  if (e.target.tagName === "IMG") e.target.closest(".wimg")?.classList.add("shown");
+}, true);
+// Tapping a board box answers with that box's group (an extra way to answer;
+// buttons, hotkeys and typing all still work).
+$("columns").addEventListener("click", (e) => {
+  if (!running || locked || !current || isTree() || isFam()) return;
+  if (!$("columns").classList.contains("tappable")) return;
+  const col = e.target.closest(".col[data-key]");
+  if (!col) return;
+  typedLast = false;
+  document.activeElement?.blur?.();   // put the keyboard away
+  answer(col.dataset.key);
+});
+
+// Phones: once you scroll down into the boxes, shrink the pinned header to just
+// the score and the current item. Scrolling back up (or tapping it) expands it.
+const phoneMQ = matchMedia("(max-width: 600px)");
+const setCompact = (on) => document.body.classList.toggle("compact", on);
+window.addEventListener("scroll", () => {
+  if (!phoneMQ.matches || !running || isTree() || isFam()) return setCompact(false);
+  const y = window.scrollY, on = document.body.classList.contains("compact");
+  if (!on && y > 60) setCompact(true);
+  else if (on && y < 10) setCompact(false);
+}, { passive: true });
+$("prompt").addEventListener("click", (e) => {
+  if (!document.body.classList.contains("compact")) return;
+  setCompact(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+$("blurb").addEventListener("click", (e) => e.currentTarget.classList.toggle("open"));
+$("startBtn").addEventListener("click", start);
+$("giveUpBtn").addEventListener("click", finish);
+// Menu: quizzes in QUIZ_GROUPS order, under group headings; any quiz not
+// listed there goes at the end so nothing silently disappears.
+const quizById = new Map(QUIZZES.map((q) => [q.id, q]));
+const listed = new Set(QUIZ_GROUPS.flatMap((g) => g.ids));
+const menu = [...QUIZ_GROUPS, { label: "Other", ids: QUIZZES.map((q) => q.id).filter((id) => !listed.has(id)) }]
+  .map((g) => ({ ...g, ids: g.ids.filter((id) => quizById.has(id)) }))
+  .filter((g) => g.ids.length);
+$("quizSelect").innerHTML = menu.map((g) => `<optgroup label="${esc(g.label)}">` +
+  g.ids.map((id) => `<option value="${id}">${esc(quizById.get(id).title)}</option>`).join("") + "</optgroup>").join("");
+$("quizSelect").addEventListener("change", (e) => { e.target.blur(); loadQuiz(e.target.value); });
+loadQuiz($("quizSelect").value);
+</script>
+</body>
+</html>
