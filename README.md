@@ -1,11 +1,6 @@
 # Botanical Taxonomy Quiz
 
-Sporcle-style quizzes on seed plant taxonomy (APG IV; gymnosperms per Christenhusz et al. 2011): place orders on the phylogeny, name each order's families, and sort species and families into clades, orders and families.
+Sporcle-style quizzes on seed plant taxonomy (APG IV; gymnosperms per Christenhusz et al. 2011). Place orders on the phylogeny of seed plants, name families in each order, sort species and families into clades/orders/families.
 
-Run it locally:
 
-```
-python3 -m http.server 8765
-```
-
-then open http://localhost:8765. Quiz data lives in `quizzes.js`; images are each taxon's lead image from Wikipedia, loaded at runtime.
+Quiz data is in `quizzes.js`; images are each taxon's first image from Wikipedia (loaded at runtime).
