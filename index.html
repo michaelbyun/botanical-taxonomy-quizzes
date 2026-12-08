@@ -105,7 +105,10 @@
   .clade.minor { padding: 8px; border: 1px solid var(--clade-minor); background: var(--tint-minor); }
   .clade.order { padding: 6px; border: 1px solid var(--clade-order); background: var(--tint-order); }
   .clade.order > .clade-label { text-transform: none; letter-spacing: 0; font-size: 0.78rem; font-weight: 600; }
-  .clade .col { flex: 0 0 200px; }
+  /* width as well as flex-basis: WebKit sizes a shrink-to-fit flex container (the
+     clade box) from its items' widths, ignoring flex-basis, so without it the
+     200px box overflows a clade box sized to the box's text. */
+  .clade .col { flex: 0 0 200px; width: 200px; }
   .columns.grouped h3 { font-size: 0.9rem; padding: 6px 10px; }
   .columns.grouped li { font-size: 0.82rem; padding: 4px 10px; }
   .remaining { padding: 8px 12px; color: var(--muted); border-top: 1px solid var(--rule); font-size: 0.9rem; }
@@ -151,7 +154,8 @@
   .wimg img { opacity: 0; transition: opacity 0.2s; }
   .wimg img.in { opacity: 1; }
   .wimg.none, body.noimg .wimg { display: none; }
-  .prompt .wimg:not(.shown) { display: none; }   /* no empty gap while loading or if it fails */
+  .prompt .wimg:not(.shown):not(.ready) { display: none; }   /* no empty gap while loading or if it fails */
+  .wimg.ready img { opacity: 1; transition: none; }          /* decoded before render: show at once */
   .prompt .wimg { height: 210px; margin: -8px auto 14px; display: flex; justify-content: center; align-items: center; }
   .prompt .wimg img { max-height: 100%; max-width: 100%; border-radius: 6px; box-shadow: 0 1px 4px var(--shadow); }
   .prompt .wimg.small { height: 130px; }
@@ -216,7 +220,7 @@
     .clade.major { padding: 6px; }
     .clade.minor { padding: 5px; }
     .clade.order { padding: 4px; }
-    .clade .col { flex: 1 1 150px; }
+    .clade .col { flex: 1 1 150px; width: 150px; }
     .thumbs .wimg { width: 36px; height: 36px; }
 
     body.running #sticky { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: 6px; }
@@ -297,8 +301,9 @@ let typedLast = false;   // was the last answer typed (vs. tapped)?
 // Images: the Wikipedia article for an item (species use their binomial).
 let showImages = (() => { try { return localStorage.getItem("showImages") !== "0"; } catch { return true; } })();
 const wikiTitle = (m) => m.wiki || m.name;
-const wimg = (title, cls = "") => `<div class="wimg ${cls}"><img data-wiki="${esc(title)}" alt=""></div>`;
-const thumb = (title, cls = "") => `<span class="wimg ${cls}" title="${esc(title)}"><img data-wiki="${esc(title)}" alt=""></span>`;
+// Each image links to its Wikipedia article (href is filled in once the image is found).
+const wimg = (title, cls = "") => `<a class="wimg ${cls}" target="_blank" rel="noopener" tabindex="-1"><img data-wiki="${esc(title)}" alt=""></a>`;
+const thumb = (title, cls = "") => `<a class="wimg ${cls}" target="_blank" rel="noopener" tabindex="-1" title="${esc(title)}"><img data-wiki="${esc(title)}" alt=""></a>`;
 const hydrate = (root, px) => showImages && WikiImages.hydrate(root, px);
 const prefetchImages = (titles) => showImages && WikiImages.prefetch(titles);
 const label = (k) => quiz.categories.find((c) => c.key === k).label;
@@ -608,12 +613,12 @@ function famSppLine(o) {
   return `${fmtN(got)} of ~${fmtN(all)} spp. named`;
 }
 
-function famNext() {
+function famNext(imgReady) {
   current = queue.shift();
   locked = false;
   if (current == null) return finish();
   $("prompt").innerHTML = `
-    ${showImages ? wimg(current, "small") : ""}
+    ${showImages ? wimg(current, imgReady ? "small ready" : "small") : ""}
     <div class="common">${current}</div>
     <div class="binomial"><span id="famEx" hidden>e.g. ${esc(ORDERS[current].ex)} · </span><span id="famCount">${famSppLine(current)}</span></div>
     <div class="choices"><input id="guess" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Family…"></div>
@@ -795,10 +800,23 @@ function tick() {
 
 function stopTimer() { clearInterval(timerId); timerId = null; }
 
+// Show the next item. If it has a picture, wait (briefly) until it's decoded so
+// the question and its picture appear together, instead of the text rendering
+// first and then being shoved down when the picture pops in.
+let nextSeq = 0;
 function next() {
   if (!running) return;
   if (isTree()) return treeNext();
-  if (isFam()) return famNext();
+  const show = isFam() ? famNext : showItem;
+  const seq = ++nextSeq, up = queue[0];
+  if (!showImages || up == null) return show(false);
+  locked = true;   // no answering/skipping the old item while we wait
+  WikiImages.ready(isFam() ? up : wikiTitle(up)).then((ok) => {
+    if (seq === nextSeq && running) show(ok);
+  });
+}
+
+function showItem(imgReady) {
   current = queue.shift();
   locked = false;
   if (!current) return finish();
@@ -808,7 +826,7 @@ function next() {
         `<button data-cat="${c.key}" style="border-bottom: 3px solid ${binColor(c.key)}">${c.label}<kbd>${c.hotkey.toUpperCase()}</kbd></button>`).join("");
   const many = !isType() && quiz.categories.length > 3 ? " many" : "";
   $("prompt").innerHTML = `
-    ${showImages ? wimg(wikiTitle(current)) : ""}
+    ${showImages ? wimg(wikiTitle(current), imgReady ? "ready" : "") : ""}
     <div class="common">${current.name}</div>
     <div class="binomial">${current.sub}</div>
     <div class="choices${many}">${controls}</div>

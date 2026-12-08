@@ -91,6 +91,19 @@ const WikiImages = (() => {
   const prefetch = (titles) => Promise.all([...new Set(titles)].map((t) => get(t)));
   const preload = (title) => lookup(title).then((v) => { if (v) new Image().src = v.src; });
 
+  // Resolves true once `title`'s picture is fetched and decoded (so it can be
+  // shown in the same frame as its question), or false if there is none, it
+  // fails, or it takes longer than `ms`.
+  function ready(title, ms = 350) {
+    const loaded = lookup(title).then((v) => {
+      if (!v) return false;
+      const img = new Image();
+      img.src = v.src;
+      return img.decode().then(() => true, () => false);
+    });
+    return Promise.race([loaded, new Promise((r) => setTimeout(() => r(false), ms))]);
+  }
+
   // A smaller rendition of a thumbnail URL (for the little family thumbnails).
   const small = (src, px = 120) => src.replace(/\/\d+px-/, `/${px}px-`);
 
@@ -102,12 +115,14 @@ const WikiImages = (() => {
         if (!v) { img.closest(".wimg")?.classList.add("none"); return; }
         img.addEventListener("load", () => img.classList.add("in"), { once: true });
         img.src = px ? small(v.src, px) : v.src;
-        img.closest(".wimg")?.classList.add("loaded");
+        const box = img.closest(".wimg");
+        box?.classList.add("loaded");
+        if (box?.tagName === "A") box.href = v.page;
       };
       const c = peek(img.dataset.wiki);
       c ? apply(c) : lookup(img.dataset.wiki).then(apply);
     }
   }
 
-  return { get, lookup, peek, prefetch, preload, hydrate, small };
+  return { get, lookup, peek, prefetch, preload, ready, hydrate, small };
 })();
